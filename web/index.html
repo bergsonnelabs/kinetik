@@ -544,8 +544,8 @@ async function fwCheckBoard() {
     fwShowImage(); return;
   }
   const r = fw.ready, e = fw.entry;
-  $("fw-running").innerHTML = (e && e.name ? `<span>${esc(e.name)}</span><span class="s">installed ${ago(e.at)}</span>`
-                                           : `<span>Firmware ${hex8(r.crc)}</span><span class="s">not installed from this browser</span>`) +
+  $("fw-running").innerHTML = (e ? `<span>${esc(e.name || "Firmware " + hex8(r.crc))}</span><span class="s">installed from this browser${e.at ? " " + ago(e.at) : ""}</span>`
+                                  : `<span>Firmware ${hex8(r.crc)}</span><span class="s">not installed from this browser</span>`) +
     (r.hasKey && fw.key ? `<span class="pill ok" title="key ${r.keyId.toString(16)}">update key ✓</span>` : "");
   if (!r.hasKey)
     $("fw-keybox").innerHTML = `<div class="callout">This board has no update key yet, so it can't take Bluetooth updates.
