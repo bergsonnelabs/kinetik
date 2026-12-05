@@ -175,7 +175,8 @@ async function openLink(server) {
     async send(f) {
       for (let i = 0; i < f.length; i += PACKET) {
         if (!server.connected) throw Object.assign(new Error("the link dropped"), { dropped: true });
-        await ch.writeValueWithoutResponse(f.subarray(i, i + PACKET));
+        const pkt = f.slice(i, i + PACKET);
+        if (api.withResponse) await ch.writeValueWithResponse(pkt); else await ch.writeValueWithoutResponse(pkt);
       }
     },
     async line(ms = T.reply) {
@@ -301,8 +302,18 @@ async function install({ device, image, keyFor, baseFor = async () => null, onPr
     log(`sent; the board is installing (${Math.round((Date.now() - t0) / 100) / 10} s so far)`);
     link.close();
     await sleep(T.reboot + Math.ceil(size / PAGE) * T.copyPerPage);
-    ({ link } = await connect(device));
-    const after = await query(link);
+    /* the new program may have a different GATT table, and the first link after
+     * the reboot can be stale (no replies): drop it and connect again */
+    let after = null;
+    for (let tries = 0; !after; tries++) {
+      try { ({ link } = await connect(device)); after = await query(link); }
+      catch (e) {
+        link.close(); if (device.gatt.connected) device.gatt.disconnect();
+        /* SU DONE means the board committed the install; only the confirmation failed */
+        if (tries >= 2) { log("installed, but the board did not confirm over Bluetooth: reconnect to check"); return { crc, delta: useDelta, bytesSent, ms: Date.now() - t0, unconfirmed: true }; }
+        log("reconnecting …"); await sleep(T.reconnectEvery);
+      }
+    }
     if (after.crc !== crc) throw new Error(`the board came back running ${after.crc.toString(16)}, not the new image ${crc.toString(16)}`);
     return { crc, delta: useDelta, bytesSent, ms: Date.now() - t0 };
   } finally { link.close(); }
@@ -361,7 +372,7 @@ const images = {
   async get(crc) { return (await store("images", "readonly", s => s.get(crc >>> 0))) || null; },
 };
 
-const api = { LINK_SVC, UPDATE_CHAR, crc32, cmac, importKey, elfToBin, checkImage, plan, frame, parseReady,
+const api = { withResponse: false, LINK_SVC, UPDATE_CHAR, crc32, cmac, importKey, elfToBin, checkImage, plan, frame, parseReady,
               install, reset, parseKeyFile, keys, images, hex, unhex, Refused };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.KinetikOTA = api;
 })(typeof window !== "undefined" ? window : globalThis);

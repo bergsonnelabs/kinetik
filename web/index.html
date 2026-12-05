@@ -550,7 +550,7 @@ $("fw-install").onclick = () => fwRun(async d => {
   try { r = await go(crc => OTA.images.get(crc)); }
   catch (e) { if (!e.retryFull) throw e; fwLog("delta base did not match; sending the whole image"); r = await go(async () => null); }
   try { await OTA.images.put(image); } catch (e) {}
-  fwMsg(r.already ? "This board already runs that image." :
+  fwMsg(r.already ? "This board already runs that image." : r.unconfirmed ? `Sent ${fw.name}; the board installed it but did not confirm. Disconnect and reconnect to check.` :
         `Installed ${fw.name} in ${(r.ms / 1000).toFixed(1)} s` + (r.delta ? ` (delta, ${Math.round(r.bytesSent / 1024)} KB sent)` : ""));
 });
 $("fw-reset").onclick = () => fwRun(async d => { fwMsg("Restarting …"); await OTA.reset(d.dev, id => OTA.keys.get(id)); await new Promise(r => setTimeout(r, 3000)); fwMsg("Restarted"); });
