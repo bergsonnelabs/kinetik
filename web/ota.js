@@ -239,11 +239,13 @@ async function connect(device, forMs = T.reconnectFor) {
  * Install `image` on `device` (a BluetoothDevice, connected or not).
  *   key:   CryptoKey from importKey(), the board's update key
  *   baseFor(crc): the .bin the board runs now (by its CRC-32), if known: enables a delta update
- *   onProgress(fraction, text), log(text)
+ *   onProgress(fraction, text), onPhase("check"|"send"|"install"|"verify", info), log(text)
+ *   signal: an AbortSignal; aborting stops the transfer (the board keeps its current program)
  * Resolves { crc, delta, bytesSent, ms } once the board runs the new image.
  */
-async function install({ device, image, keyFor, baseFor = async () => null, onProgress = () => {}, log = () => {} }) {
+async function install({ device, image, keyFor, baseFor = async () => null, onProgress = () => {}, onPhase = () => {}, log = () => {}, signal }) {
   const t0 = Date.now(), size = image.length, crc = crc32(image);
+  onPhase("check");
   let { link } = await connect(device, 10000);
   try {
     const ready = await query(link);
@@ -264,6 +266,7 @@ async function install({ device, image, keyFor, baseFor = async () => null, onPr
     let next = await begin(link, size, crc);
     let bytesSent = 0, attempts = 0;
     const sent = frames.filter(f => f.type === "D").reduce((n, f) => n + f.len, 0);
+    onPhase("send", { delta: useDelta, toSend: sent, size });
     log(useDelta ? `delta update: ${frames.length} frames, ${sent} of ${size} bytes to send` : `full update: ${frames.length} frames, ${size} bytes`);
 
     const send = f => f.type === "D" ? link.send(frame("D", f.off, crc32(image.subarray(f.off, f.off + f.len)), image.subarray(f.off, f.off + f.len)))
@@ -275,6 +278,10 @@ async function install({ device, image, keyFor, baseFor = async () => null, onPr
         /* window of two: frame n+1 goes out before frame n's OK (protocol §2) */
         let inflight = [];
         for (; i < frames.length || inflight.length; ) {
+          if (signal && signal.aborted) {
+            try { await link.send(frame("X")); } catch (e) {}
+            throw Object.assign(new Error("Stopped. The board keeps running its current firmware."), { stopped: true });
+          }
           while (inflight.length < 2 && i < frames.length) { await send(frames[i]); inflight.push(frames[i++]); }
           const f = inflight.shift();
           const l = check(await link.line(), `SU OK ${f.type}`);
@@ -283,7 +290,7 @@ async function install({ device, image, keyFor, baseFor = async () => null, onPr
           onProgress(next / size, `${Math.round(next / 1024)} of ${Math.round(size / 1024)} KB`);
         }
       } catch (e) {
-        if (++attempts > 6) throw e;
+        if (e.stopped || ++attempts > 6) throw e;
         if (e instanceof Refused && ![6, 7, 9, 12].includes(e.code)) {
           if (e.code === 5 && attempts <= 1) { next = await begin(link, size, crc); continue; }
           throw e;
@@ -299,11 +306,13 @@ async function install({ device, image, keyFor, baseFor = async () => null, onPr
     try { check(await link.line(), "SU DONE"); }
     catch (e) { if (e instanceof Refused && useDelta && (e.code === 13 || e.code === 8)) throw Object.assign(e, { retryFull: true }); throw e; }
     onProgress(1, "Installing …");
+    onPhase("install");
     log(`sent; the board is installing (${Math.round((Date.now() - t0) / 100) / 10} s so far)`);
     link.close();
     await sleep(T.reboot + Math.ceil(size / PAGE) * T.copyPerPage);
     /* the new program may have a different GATT table, and the first link after
      * the reboot can be stale (no replies): drop it and connect again */
+    onPhase("verify");
     let after = null;
     for (let tries = 0; !after; tries++) {
       try { ({ link } = await connect(device)); after = await query(link); }
@@ -368,11 +377,18 @@ const keys = {
   async remove(id) { await store("keys", "readwrite", s => s.delete(id)); },
 };
 const images = {
-  async put(img) { await store("images", "readwrite", s => s.put(img, crc32(img))); },
-  async get(crc) { return (await store("images", "readonly", s => s.get(crc >>> 0))) || null; },
+  async put(img, name = "") { await store("images", "readwrite", s => s.put({ img, name, at: Date.now() }, crc32(img))); },
+  async entry(crc) { const e = await store("images", "readonly", s => s.get(crc >>> 0)); return !e ? null : e instanceof Uint8Array ? { img: e, name: "", at: 0 } : e; },
+  async get(crc) { const e = await images.entry(crc); return e ? e.img : null; },
 };
 
+/* What the board says about itself (READY), without changing anything. */
+async function boardInfo(device) {
+  const { link } = await connect(device, 10000);
+  try { return await query(link); } finally { link.close(); }
+}
+
 const api = { withResponse: false, LINK_SVC, UPDATE_CHAR, crc32, cmac, importKey, elfToBin, checkImage, plan, frame, parseReady,
-              install, reset, parseKeyFile, keys, images, hex, unhex, Refused };
+              install, reset, boardInfo, parseKeyFile, keys, images, hex, unhex, Refused };
 if (typeof module !== "undefined" && module.exports) module.exports = api; else root.KinetikOTA = api;
 })(typeof window !== "undefined" ? window : globalThis);

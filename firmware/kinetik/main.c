@@ -85,7 +85,7 @@ typedef struct __attribute__((packed)) {
 #define NVM_SETTINGS     0u
 
 static const settings_t k_defaults = {
-    .version = SETTINGS_VERSION, .fields = F_ACCEL | F_GYRO, .rate_hz = 100,
+    .version = SETTINGS_VERSION, .fields = F_ACCEL, .rate_hz = 100,
     .accel_fs = 0, .gyro_fs = 2, .tx_level = 1, .batch = 5,
     .conn_ms = 30, .adv_ms = 300,
 };
