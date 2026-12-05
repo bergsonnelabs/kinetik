@@ -418,10 +418,18 @@ int main(void)
     tile_sense_i_9_init(core_tiles_pal(&core_i2c3), 0, imu, NULL);   /* ~50 ms */
     imu_stop();
 
-    /* "Kinetik-XXXX": the last four hex digits of the chip's UID tell boards apart. */
+    /* "Kinetik-XXXX": four hex digits of a hash of the chip's 96-bit UID. The
+     * UID words of chips from one wafer differ in only a few bits, so a plain
+     * XOR fold (core_uid_hash) gave neighbouring boards the same name; mixing
+     * each word through the murmur3 finalizer spreads every bit. */
     static char name[16];
     static const char hex[] = "0123456789ABCDEF";
-    uint32_t h = core_uid_hash();
+    uint32_t h = 0, w[3];
+    core_uid_read(w);
+    for (int i = 0; i < 3; i++) {
+        h ^= w[i];
+        h ^= h >> 16; h *= 0x85ebca6bu; h ^= h >> 13; h *= 0xc2b2ae35u; h ^= h >> 16;
+    }
     memcpy(name, "Kinetik-", 8);
     for (int i = 0; i < 4; i++) name[8 + i] = hex[(h >> (12 - 4 * i)) & 0xFu];
     name[12] = 0;
