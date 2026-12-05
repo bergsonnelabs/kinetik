@@ -1,0 +1,46 @@
+{
+  "core": "Core.ST.W5",
+  "clock": "medium",
+  "bootloader": "none",
+  "iwdg": {
+    "enabled": true,
+    "timeout_ms": 5000
+  },
+  "probe": {
+    "target_power": "5v",
+    "charger_input": true
+  },
+  "ble": {
+    "enabled": true,
+    "name": "Kinetik"
+  },
+  "scope": {
+    "enabled": false
+  },
+  "pads": {
+    "4": "I2C3.CLK",
+    "5": "I2C3.DAT"
+  },
+  "interfaces": {
+    "I2C3": {
+      "speed": 400000
+    }
+  },
+  "tiles": [
+    {
+      "tile": "Power.L.1T",
+      "bus": "I2C3",
+      "instance": 0
+    },
+    {
+      "tile": "Sense.I.9",
+      "bus": "I2C3",
+      "instance": 0,
+      "rev": "c"
+    }
+  ],
+  "pullups": [
+    "pad4",
+    "pad5"
+  ]
+}

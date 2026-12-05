@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kinetik</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #ffffff; --ink: #1c1c1a; --muted: #6b6b66; --line: #e2e2dc;
+    --x: #d1495b; --y: #2e86ab; --z: #3b8f3b; --accent: #1c1c1a; --warn: #b5651d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --panel: #1f1f1d; --ink: #ecece8; --muted: #9a9a94; --line: #33332f;
+            --x: #ef6f7f; --y: #5fb3d6; --z: #7cc47c; --accent: #ecece8; --warn: #e0a060; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--ink); }
+  html, body { height: 100%; }
+  main { max-width: 1600px; margin: 0 auto; padding: 16px; height: 100vh; display: flex; flex-direction: column; }
+  @media (max-height: 640px), (max-width: 760px) { main { height: auto; } .charts { flex: none; } .chart { height: 140px; flex: none; } }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  h1 { font-size: 20px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+  #state { color: var(--muted); font-size: 14px; }
+  button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
+           background: var(--panel); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  .grow { flex: 1; }
+  #devices { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; gap: 16px; margin-bottom: 12px; }
+  #devices[data-count="2"] { grid-template-columns: 1fr 1fr; }
+  #devices[data-count="3"], #devices[data-count="4"] { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 760px) { #devices[data-count] { grid-template-columns: 1fr; } }
+  #devices:empty { display: flex; align-items: center; justify-content: center; }
+  #devices:empty::before { content: "Add a device to start. Each one opens Chrome's chooser; add a second to stream both."; color: var(--muted); }
+  .device { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .dev-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-weight: 600; }
+  .dev-head .dot { width: 10px; height: 10px; border-radius: 50%; }
+  .dev-head .close { padding: 4px 10px; font-size: 13px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 8px; }
+  .settings-head { display: flex; align-items: baseline; gap: 10px; }
+  .settings-head .target { font-size: 13px; color: var(--muted); }
+  .tile, .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .tile .k { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .tile .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tile .s { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .charts { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+  .chart { flex: 1; min-height: 90px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px 4px; }
+  .chart .t { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+  .chart .plot { flex: 1; position: relative; min-height: 0; }
+  .chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .legend span { margin-left: 10px; }
+  .legend i { display: inline-block; width: 10px; height: 3px; vertical-align: middle; margin-right: 4px; }
+  .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 20px; }
+  .settings label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 2px; }
+  .settings .row { display: flex; align-items: center; gap: 8px; }
+  .settings input[type=range] { flex: 1; }
+  .settings output { min-width: 72px; text-align: right; font-variant-numeric: tabular-nums; }
+  select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
+  .checks label { display: inline-flex; gap: 4px; margin-right: 14px; color: var(--ink); font-size: 14px; }
+  h2 { font-size: 15px; margin: 4px 0 10px; font-weight: 600; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  #unsupported { display: none; background: var(--panel); border: 1px solid var(--warn); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Kinetik</h1>
+    <span id="state">Not connected</span>
+    <span class="grow"></span>
+    <button id="connect" class="primary">Add device</button>
+  </header>
+
+  <div id="unsupported">This browser has no Web Bluetooth. Use Chrome or Edge on a laptop or an Android phone. On an iPhone, use the Bluefy browser.</div>
+
+  <section id="devices"></section>
+
+  <section class="panel">
+    <div class="settings-head">
+      <h2>Settings</h2>
+      <label class="target">for <select id="s-target"></select></label>
+    </div>
+    <div class="settings">
+      <div>
+        <label>Sample rate</label>
+        <div class="row"><input type="range" id="s-rate" min="0" max="8" step="1"><output id="o-rate"></output></div>
+      </div>
+      <div>
+        <label>Radio power</label>
+        <div class="row"><input type="range" id="s-tx" min="0" max="2" step="1"><output id="o-tx"></output></div>
+      </div>
+      <div>
+        <label>Connection interval</label>
+        <div class="row"><input type="range" id="s-conn" min="0" max="5" step="1"><output id="o-conn"></output></div>
+      </div>
+      <div>
+        <label>Samples per packet</label>
+        <div class="row"><input type="range" id="s-batch" min="1" max="19" step="1"><output id="o-batch"></output></div>
+      </div>
+      <div class="checks">
+        <label style="display:block;color:var(--muted);font-size:13px">Sensors</label>
+        <label><input type="checkbox" id="s-acc"> accel</label>
+        <label><input type="checkbox" id="s-gyro"> gyro</label>
+        <label><input type="checkbox" id="s-mag"> mag</label>
+      </div>
+      <div class="row" style="gap:16px">
+        <div><label>Accel range</label><select id="s-afs"><option value="0">±2 g</option><option value="1">±4 g</option><option value="2">±8 g</option><option value="3">±16 g</option></select></div>
+        <div><label>Gyro range</label><select id="s-gfs"><option value="0">±250 °/s</option><option value="1">±500 °/s</option><option value="2">±1000 °/s</option><option value="3">±2000 °/s</option></select></div>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="apply" disabled>Apply</button>
+      <button id="defaults" disabled>Defaults</button>
+      <span class="grow"></span>
+      <button id="record" disabled>Record</button>
+      <button id="save" disabled>Save CSV</button>
+    </div>
+  </section>
+</main>
+
+<template id="device-tpl">
+  <div class="device">
+    <div class="dev-head"><span class="dot"></span><span class="name"></span><span class="grow"></span><button class="close" title="Disconnect">Disconnect</button></div>
+    <div class="tiles">
+      <div class="tile"><div class="k batt-k">Battery</div><div class="v batt">–</div><div class="s life">&nbsp;</div></div>
+      <div class="tile"><div class="k">Current (est.)</div><div class="v cur">–</div><div class="s cur-s">&nbsp;</div></div>
+      <div class="tile"><div class="k">Signal</div><div class="v rssi">–</div><div class="s rssi-s">&nbsp;</div></div>
+      <div class="tile"><div class="k">Stream</div><div class="v rate">–</div><div class="s rate-s">&nbsp;</div></div>
+    </div>
+    <div class="charts">
+      <div class="chart w-acc"><div class="t"><span>Acceleration (g)</span><span class="legend"><span><i style="background:var(--x)"></i>x</span><span><i style="background:var(--y)"></i>y</span><span><i style="background:var(--z)"></i>z</span></span></div><div class="plot"><canvas class="c-acc"></canvas></div></div>
+      <div class="chart w-gyr"><div class="t"><span>Rotation (°/s)</span><span></span></div><div class="plot"><canvas class="c-gyr"></canvas></div></div>
+      <div class="chart w-mag"><div class="t"><span>Magnetic field (µT)</span><span></span></div><div class="plot"><canvas class="c-mag"></canvas></div></div>
+    </div>
+  </div>
+</template>
+
+<script>
+"use strict";
+const U = id => `0000${id.toString(16).padStart(4, "0")}-8e22-4541-9d4c-21edae82ed19`;
+const SVC = U(0x4b10), CH_STREAM = U(0x4b11), CH_STATUS = U(0x4b12), CH_SET = U(0x4b13), CH_CMD = U(0x4b14);
+
+const RATES = [5, 10, 25, 50, 100, 150, 200, 375, 562];
+const TX = [-20, 0, 10];
+const CONN = [15, 30, 50, 100, 200, 500];
+const DEV_COLORS = ["#2e86ab", "#d1495b", "#3b8f3b", "#b5651d"];
+const DEFAULTS = { fields: 3, rate: 100, afs: 0, gfs: 2, tx: 1, batch: 5, conn: 30, adv: 300 };
+const WINDOW_S = 5;
+const N = 3000;
+const $ = id => document.getElementById(id);
+
+/* Every connected board is one entry here, with its own buffers and state. */
+const devices = [];
+let recording = false;
+let recStart = 0;
+
+/* ---------- helpers ---------- */
+function ring() { return { t: new Float64Array(N), v: [new Float32Array(N), new Float32Array(N), new Float32Array(N)], i: 0, n: 0 }; }
+function push(r, t, a, b, c) { r.t[r.i] = t; r.v[0][r.i] = a; r.v[1][r.i] = b; r.v[2][r.i] = c; r.i = (r.i + 1) % N; r.n = Math.min(r.n + 1, N); }
+function clearRings(d) { Object.values(d.R).forEach(r => { r.n = 0; r.i = 0; }); d.nextN = null; }
+const nearest = (arr, v) => arr.reduce((bi, x, i) => Math.abs(x - v) < Math.abs(arr[bi] - v) ? i : bi, 0);
+function magRate(hz) { return hz <= 10 ? 10 : hz <= 20 ? 20 : hz <= 50 ? 50 : 100; }
+function trueRate(hz) { const div = Math.max(0, Math.min(255, Math.round(1125 / hz) - 1)); return 1125 / (1 + div); }
+function effRate(f) { return (f.fields & 3) ? trueRate(f.rate) : magRate(f.rate); }
+function fsOf(s) { return { acc: 16384 / (1 << s.afs), gyr: 131 / (1 << s.gfs) }; }
+
+function decodeSettings(dv) {
+  return { version: dv.getUint8(0), fields: dv.getUint8(1), rate: dv.getUint16(2, true), afs: dv.getUint8(4),
+           gfs: dv.getUint8(5), tx: dv.getUint8(6), batch: dv.getUint8(7), conn: dv.getUint16(8, true), adv: dv.getUint16(10, true) };
+}
+function encodeSettings(s) {
+  const b = new DataView(new ArrayBuffer(12));
+  b.setUint8(0, 1); b.setUint8(1, s.fields); b.setUint16(2, s.rate, true); b.setUint8(4, s.afs); b.setUint8(5, s.gfs);
+  b.setUint8(6, s.tx); b.setUint8(7, s.batch); b.setUint16(8, s.conn, true); b.setUint16(10, s.adv, true);
+  return b.buffer;
+}
+
+/* ---------- battery model (rough, until measured) ----------
+ * base:  Core in Sleep, regulators, connected link with nothing to send.
+ * radio: per connection event, and extra per notification sent; TX scales both.
+ * sense: ICM-20948 datasheet (DS-000189): accel LP ~0.07 mA, 6-axis ~2.8 mA,
+ *        AK09916 ~0.1 mA at 100 Hz.
+ * Fitted loosely to the 20 Oct bench: 2.4 mA advertising, 3.6 mA streaming.  */
+const CELL_MAH = 7.7;   /* usable, from the 20 Oct bench */
+const MODEL = { base: 1.9, perEvent: 0.012, perPacket: 0.022, txScale: [0.7, 1.0, 1.9],
+                accel: 0.07, gyro: 2.75, mag100: 0.10 };
+function estimate(f) {
+  const rate = effRate(f);
+  const pkts = rate / f.batch, events = 1000 / f.conn;
+  const radio = (events * MODEL.perEvent + pkts * MODEL.perPacket) * MODEL.txScale[f.tx];
+  const sense = (f.fields & 1 ? MODEL.accel : 0) + (f.fields & 2 ? MODEL.gyro : 0) + (f.fields & 4 ? MODEL.mag100 * Math.min(1, rate / 100) : 0);
+  const total = MODEL.base + radio + sense;
+  return { radio, sense, total, h: CELL_MAH / total };
+}
+function showEstimate(d, f) {
+  const e = estimate(f);
+  d.el.life.textContent = "est. " + (e.h >= 1 ? e.h.toFixed(1) + "h" : Math.round(e.h * 60) + "min") + " @ " + e.total.toFixed(2) + "mA";
+  d.el.cur.textContent = e.total.toFixed(2) + " mA";
+  d.el.curS.textContent = `Core ${MODEL.base.toFixed(2)}, Radio ${e.radio.toFixed(2)}, Sense ${e.sense.toFixed(2)}`;
+}
+
+/* ---------- per-device data ---------- */
+function onStream(d, ev) {
+  const v = ev.target.value;
+  const hostMs = performance.now();
+  const fields = v.getUint8(1), count = v.getUint8(2);
+  const n0 = v.getUint32(4, true), rateMhz = v.getUint32(8, true);
+  d.rateMhz = rateMhz;
+  if (d.nextN !== null && n0 > d.nextN) d.lost += n0 - d.nextN;
+  d.nextN = n0 + count;
+  const fs = fsOf(d.settings);
+  const rl = (fields & 1 ? 6 : 0) + (fields & 2 ? 6 : 0) + (fields & 4 ? 6 : 0);
+  for (let k = 0; k < count; k++) {
+    let o = 12 + k * rl;
+    const t = (n0 + k) * 1000 / rateMhz;
+    let a = ["", "", ""], g = ["", "", ""], m = ["", "", ""];
+    if (fields & 1) { a = [v.getInt16(o, true), v.getInt16(o + 2, true), v.getInt16(o + 4, true)]; o += 6;
+                      push(d.R.acc, t, a[0] / fs.acc, a[1] / fs.acc, a[2] / fs.acc); }
+    if (fields & 2) { g = [v.getInt16(o, true), v.getInt16(o + 2, true), v.getInt16(o + 4, true)]; o += 6;
+                      push(d.R.gyr, t, g[0] / fs.gyr, g[1] / fs.gyr, g[2] / fs.gyr); }
+    if (fields & 4) { m = [v.getInt16(o, true), v.getInt16(o + 2, true), v.getInt16(o + 4, true)];
+                      push(d.R.mag, t, m[0] * 0.15, m[1] * 0.15, m[2] * 0.15); }
+    if (recording) d.rows.push([d.name, ((hostMs - recStart) / 1000).toFixed(3), n0 + k, t.toFixed(4), ...a, ...g, ...m].join(","));
+  }
+  d.seen += count;
+}
+
+function onStatus(d, dv) {
+  const s = { vbat: dv.getUint16(0, true), pct: dv.getUint8(2), power: dv.getUint8(3), rssi: dv.getInt8(8), tx: dv.getInt8(9) };
+  d.status = s;
+  d.el.battK.textContent = s.power & 2 ? "Battery (charging)" : "Battery";
+  d.el.batt.textContent = s.pct + " %";
+  d.el.rssi.textContent = s.rssi === 127 ? "–" : s.rssi + " dBm";
+  const q = s.rssi === 127 ? "" : s.rssi > -60 ? "strong" : s.rssi > -75 ? "good" : s.rssi > -85 ? "weak" : "poor";
+  d.el.rssiS.textContent = (q ? q + " · " : "") + "TX " + (s.tx > 0 ? "+" : "") + s.tx + " dBm";
+}
+
+function showCharts(d) {
+  const f = d.settings.fields;
+  d.el.wAcc.style.display = f & 1 ? "" : "none";
+  d.el.wGyr.style.display = f & 2 ? "" : "none";
+  d.el.wMag.style.display = f & 4 ? "" : "none";
+}
+
+/* ---------- device cards ---------- */
+function makeCard(d) {
+  const node = $("device-tpl").content.firstElementChild.cloneNode(true);
+  const q = c => node.querySelector(c);
+  d.el = { root: node, battK: q(".batt-k"), batt: q(".batt"), life: q(".life"), cur: q(".cur"), curS: q(".cur-s"),
+           rssi: q(".rssi"), rssiS: q(".rssi-s"), rate: q(".rate"), rateS: q(".rate-s"),
+           wAcc: q(".w-acc"), wGyr: q(".w-gyr"), wMag: q(".w-mag"), cAcc: q(".c-acc"), cGyr: q(".c-gyr"), cMag: q(".c-mag") };
+  q(".name").textContent = d.name;
+  q(".dot").style.background = d.color;
+  q(".close").onclick = () => d.dev.gatt.connected ? d.dev.gatt.disconnect() : removeDevice(d);
+  $("devices").appendChild(node);
+  layout();
+}
+function layout() {
+  $("devices").dataset.count = devices.length;
+  const sel = $("s-target"), prev = sel.value;
+  sel.innerHTML = devices.map((d, i) => `<option value="${i}">${d.name}</option>`).join("") +
+                  (devices.length > 1 ? `<option value="all">all devices</option>` : "");
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+  ["apply", "defaults", "record"].forEach(id => $(id).disabled = devices.length === 0);
+  $("state").textContent = devices.length ? devices.map(d => d.name).join(" · ") : "Not connected";
+  loadForm();
+}
+function removeDevice(d) {
+  const i = devices.indexOf(d);
+  if (i >= 0) devices.splice(i, 1);
+  d.el.root.remove();
+  layout();
+}
+
+/* ---------- settings form ---------- */
+function targets() { const v = $("s-target").value; return v === "all" ? devices.slice() : devices[+v] ? [devices[+v]] : []; }
+function readForm() {
+  const t = targets()[0];
+  return {
+    fields: ($("s-acc").checked ? 1 : 0) | ($("s-gyro").checked ? 2 : 0) | ($("s-mag").checked ? 4 : 0),
+    rate: RATES[+$("s-rate").value], afs: +$("s-afs").value, gfs: +$("s-gfs").value,
+    tx: +$("s-tx").value, batch: +$("s-batch").value, conn: CONN[+$("s-conn").value],
+    adv: t && t.settings ? t.settings.adv : DEFAULTS.adv,
+  };
+}
+function fillForm(s) {
+  $("s-rate").value = nearest(RATES, s.rate); $("s-tx").value = s.tx; $("s-conn").value = nearest(CONN, s.conn);
+  $("s-acc").checked = !!(s.fields & 1); $("s-gyro").checked = !!(s.fields & 2); $("s-mag").checked = !!(s.fields & 4);
+  $("s-afs").value = s.afs; $("s-gfs").value = s.gfs; $("s-batch").value = s.batch;
+  updateForm();
+}
+function loadForm() { const t = targets()[0]; fillForm(t && t.settings ? t.settings : DEFAULTS); }
+function updateForm(ev) {
+  if (!$("s-acc").checked && !$("s-gyro").checked && !$("s-mag").checked) {
+    (ev && ev.target && ev.target.type === "checkbox" ? ev.target : $("s-acc")).checked = true;
+  }
+  const f = readForm();
+  const recLen = Math.max(6, (f.fields & 1 ? 6 : 0) + (f.fields & 2 ? 6 : 0) + (f.fields & 4 ? 6 : 0));
+  const maxBatch = Math.floor((244 - 12) / recLen);
+  $("s-batch").max = maxBatch;
+  if (+$("s-batch").value > maxBatch) $("s-batch").value = maxBatch;
+  $("o-rate").textContent = effRate(f).toFixed(1) + " Hz";
+  $("o-tx").textContent = (TX[f.tx] > 0 ? "+" : "") + TX[f.tx] + " dBm";
+  $("o-conn").textContent = f.conn + " ms";
+  $("o-batch").textContent = $("s-batch").value + " · " + (effRate(f) / +$("s-batch").value).toFixed(1) + " pkt/s";
+  /* preview: the estimate follows the sliders on the boards they would apply to */
+  const g = readForm();
+  targets().forEach(d => showEstimate(d, g));
+}
+
+/* ---------- plotting ---------- */
+function draw(canvas, r) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+  const g = canvas.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement);
+  g.strokeStyle = css.getPropertyValue("--line"); g.lineWidth = 1;
+  g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
+  if (!r.n) return;
+  const tEnd = r.t[(r.i - 1 + N) % N], tStart = tEnd - WINDOW_S;
+  let lim = 1e-6;
+  for (let k = 0; k < r.n; k++) { const j = (r.i - 1 - k + N) % N; if (r.t[j] < tStart) break;
+    for (let a = 0; a < 3; a++) lim = Math.max(lim, Math.abs(r.v[a][j])); }
+  lim *= 1.15;
+  g.fillStyle = css.getPropertyValue("--muted"); g.font = "11px sans-serif";
+  g.fillText("+" + lim.toPrecision(2), 2, 11); g.fillText("−" + lim.toPrecision(2), 2, h - 3);
+  ["--x", "--y", "--z"].forEach((c, a) => {
+    g.strokeStyle = css.getPropertyValue(c); g.lineWidth = 1.5; g.beginPath();
+    let first = true;
+    for (let k = r.n - 1; k >= 0; k--) {
+      const j = (r.i - 1 - k + N * 2) % N;
+      if (r.t[j] < tStart) continue;
+      const x = (r.t[j] - tStart) / WINDOW_S * w, y = h / 2 - r.v[a][j] / lim * (h / 2 - 2);
+      first ? g.moveTo(x, y) : g.lineTo(x, y); first = false;
+    }
+    g.stroke();
+  });
+}
+function frame() {
+  for (const d of devices) {
+    if (!d.settings) continue;
+    if (d.settings.fields & 1) draw(d.el.cAcc, d.R.acc);
+    if (d.settings.fields & 2) draw(d.el.cGyr, d.R.gyr);
+    if (d.settings.fields & 4) draw(d.el.cMag, d.R.mag);
+  }
+  requestAnimationFrame(frame);
+}
+setInterval(() => {
+  for (const d of devices) {
+    const dt = (performance.now() - d.tRate) / 1000;
+    d.el.rate.textContent = (d.seen / dt).toFixed(0) + " /s";
+    d.el.rateS.textContent = (d.rateMhz / 1000).toFixed(1) + " Hz set · lost " + d.lost + (recording ? " · rec " + d.rows.length : "");
+    d.seen = 0; d.tRate = performance.now();
+  }
+}, 1000);
+
+/* ---------- connection ---------- */
+async function addDevice() {
+  let dev;
+  try {
+    dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "Kinetik" }], optionalServices: [SVC, 0x180f] });
+  } catch (e) { return; }                      /* chooser closed */
+  if (devices.some(x => x.dev.id === dev.id)) { $("state").textContent = dev.name + " is already connected"; return; }
+  const d = { dev, name: dev.name, color: DEV_COLORS[devices.length % DEV_COLORS.length], R: { acc: ring(), gyr: ring(), mag: ring() },
+              settings: null, status: null, nextN: null, lost: 0, seen: 0, tRate: performance.now(), rateMhz: 0, rows: [] };
+  devices.push(d);
+  makeCard(d);
+  dev.addEventListener("gattserverdisconnected", () => removeDevice(d));
+  try {
+    $("state").textContent = "Connecting to " + d.name + " …";
+    const srv = await dev.gatt.connect();
+    const svc = await srv.getPrimaryService(SVC);
+    [d.chStream, d.chStatus, d.chSet, d.chCmd] = await Promise.all([CH_STREAM, CH_STATUS, CH_SET, CH_CMD].map(u => svc.getCharacteristic(u)));
+    d.settings = decodeSettings(await d.chSet.readValue());
+    showCharts(d); showEstimate(d, d.settings);
+    onStatus(d, await d.chStatus.readValue());
+    d.chStatus.addEventListener("characteristicvaluechanged", e => onStatus(d, e.target.value));
+    await d.chStatus.startNotifications();
+    d.chStream.addEventListener("characteristicvaluechanged", e => onStream(d, e));
+    await d.chStream.startNotifications();
+    layout();
+  } catch (e) {
+    $("state").textContent = d.name + ": " + (e.message || e);
+    if (dev.gatt.connected) dev.gatt.disconnect(); else removeDevice(d);
+  }
+}
+
+async function refresh(d) {
+  await new Promise(r => setTimeout(r, 300));
+  d.settings = decodeSettings(await d.chSet.readValue());
+  clearRings(d); showCharts(d); showEstimate(d, d.settings);
+}
+async function applyTo(list, s) { await Promise.all(list.map(async d => { await d.chSet.writeValueWithResponse(encodeSettings(s)); await refresh(d); })); loadForm(); }
+
+$("connect").onclick = addDevice;
+$("s-target").onchange = loadForm;
+$("apply").onclick = () => applyTo(targets(), readForm()).catch(e => $("state").textContent = e.message);
+$("defaults").onclick = async () => {
+  await Promise.all(targets().map(async d => { await d.chCmd.writeValueWithResponse(new Uint8Array([2])); await refresh(d); }));
+  loadForm();
+};
+$("record").onclick = () => {
+  recording = !recording;
+  if (recording) { recStart = performance.now(); devices.forEach(d => d.rows = []); $("record").textContent = "Stop"; $("save").disabled = true; }
+  else { $("record").textContent = "Record"; $("save").disabled = !devices.some(d => d.rows.length); }
+};
+$("save").onclick = () => {
+  /* one file, every device; host_s is arrival time on this computer, shared by all
+   * devices, and t_s is each device's own sample clock (exact spacing, its own zero) */
+  const meta = devices.map(d => { const fs = fsOf(d.settings);
+    return `# ${d.name} rate_hz=${(d.rateMhz / 1000).toFixed(3)} accel_lsb_per_g=${fs.acc} gyro_lsb_per_dps=${fs.gyr} mag_ut_per_lsb=0.15`; }).join("\n");
+  const head = "device,host_s,n,t_s,ax,ay,az,gx,gy,gz,mx,my,mz";
+  const body = devices.flatMap(d => d.rows).join("\n");
+  const blob = new Blob([meta + "\n" + head + "\n" + body + "\n"], { type: "text/csv" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = `kinetik-${new Date().toISOString().replace(/[:.]/g, "-")}.csv`; a.click();
+};
+["s-rate", "s-tx", "s-conn", "s-batch", "s-acc", "s-gyro", "s-mag", "s-afs", "s-gfs"].forEach(id => $(id).addEventListener("input", updateForm));
+
+if (!navigator.bluetooth) { $("unsupported").style.display = "block"; $("connect").disabled = true; }
+layout();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
