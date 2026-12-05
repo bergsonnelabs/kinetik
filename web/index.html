@@ -60,6 +60,21 @@
   .checks label { display: inline-flex; gap: 4px; margin-right: 14px; color: var(--ink); font-size: 14px; }
   h2 { font-size: 15px; margin: 4px 0 10px; font-weight: 600; }
   .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  details.panel { margin-top: 12px; }
+  details.panel summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+  details.panel summary::-webkit-details-marker { display: none; }
+  details.panel summary h2::before { content: "▸ "; color: var(--muted); }
+  details.panel[open] summary h2::before { content: "▾ "; }
+  .fw { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 20px; margin-top: 10px; }
+  .fw label.k { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+  .fw .file { font-size: 13px; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .fw input[type=file] { display: none; }
+  .fw .pick { display: inline-block; font-size: 14px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); cursor: pointer; }
+  .keylist { font-size: 13px; }
+  .keylist div { display: flex; gap: 8px; align-items: center; }
+  .keylist button { padding: 0 6px; font-size: 12px; }
+  progress { flex: 1; max-width: 360px; height: 8px; accent-color: var(--accent); }
+  #fw-log { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); white-space: pre-wrap; max-height: 120px; overflow: auto; margin-top: 8px; }
   #unsupported { display: none; background: var(--panel); border: 1px solid var(--warn); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 </style>
@@ -118,6 +133,34 @@
       <button id="save" disabled>Save CSV</button>
     </div>
   </section>
+
+  <details class="panel" id="fw">
+    <summary><h2>Firmware update</h2></summary>
+    <div class="fw">
+      <div>
+        <label class="k">Board</label>
+        <select id="fw-target"></select>
+      </div>
+      <div>
+        <label class="k">Firmware image</label>
+        <label class="pick">Choose .bin or .elf<input type="file" id="fw-file" accept=".bin,.elf"></label>
+        <select id="fw-release" style="margin-left:6px"><option value="">or a release …</option></select>
+        <div class="file" id="fw-file-s">&nbsp;</div>
+      </div>
+      <div>
+        <label class="k">Update keys in this browser</label>
+        <div class="keylist" id="fw-keys"></div>
+        <label class="pick" style="margin-top:4px">Load key file<input type="file" id="fw-keyfile" accept=".json,application/json" multiple></label>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="fw-install" class="primary" disabled>Install</button>
+      <button id="fw-reset" disabled>Restart board</button>
+      <progress id="fw-prog" max="1" value="0"></progress>
+      <span id="fw-msg" class="note" style="margin:0"></span>
+    </div>
+    <div id="fw-log"></div>
+  </details>
 </main>
 
 <template id="device-tpl">
@@ -137,6 +180,7 @@
   </div>
 </template>
 
+<script src="ota.js"></script>
 <script>
 "use strict";
 const U = id => `0000${id.toString(16).padStart(4, "0")}-8e22-4541-9d4c-21edae82ed19`;
@@ -266,6 +310,7 @@ function layout() {
   ["apply", "defaults", "record"].forEach(id => $(id).disabled = devices.length === 0);
   $("state").textContent = devices.length ? devices.map(d => d.name).join(" · ") : "Not connected";
   loadForm();
+  fwLayout();
 }
 function removeDevice(d) {
   const i = devices.indexOf(d);
@@ -364,31 +409,36 @@ setInterval(() => {
 async function addDevice() {
   let dev;
   try {
-    dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "Kinetik" }], optionalServices: [SVC, 0x180f] });
+    dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "Kinetik" }], optionalServices: [SVC, 0x180f, KinetikOTA.LINK_SVC] });
   } catch (e) { return; }                      /* chooser closed */
   if (devices.some(x => x.dev.id === dev.id)) { $("state").textContent = dev.name + " is already connected"; return; }
   const d = { dev, name: dev.name, color: DEV_COLORS[devices.length % DEV_COLORS.length], R: { acc: ring(), gyr: ring(), mag: ring() },
               settings: null, status: null, nextN: null, lost: 0, seen: 0, tRate: performance.now(), rateMhz: 0, rows: [] };
   devices.push(d);
   makeCard(d);
-  dev.addEventListener("gattserverdisconnected", () => removeDevice(d));
+  dev.addEventListener("gattserverdisconnected", () => { if (!d.updating) removeDevice(d); });
   try {
     $("state").textContent = "Connecting to " + d.name + " …";
-    const srv = await dev.gatt.connect();
-    const svc = await srv.getPrimaryService(SVC);
-    [d.chStream, d.chStatus, d.chSet, d.chCmd] = await Promise.all([CH_STREAM, CH_STATUS, CH_SET, CH_CMD].map(u => svc.getCharacteristic(u)));
-    d.settings = decodeSettings(await d.chSet.readValue());
-    showCharts(d); showEstimate(d, d.settings);
-    onStatus(d, await d.chStatus.readValue());
-    d.chStatus.addEventListener("characteristicvaluechanged", e => onStatus(d, e.target.value));
-    await d.chStatus.startNotifications();
-    d.chStream.addEventListener("characteristicvaluechanged", e => onStream(d, e));
-    await d.chStream.startNotifications();
-    layout();
+    await setup(d);
   } catch (e) {
     $("state").textContent = d.name + ": " + (e.message || e);
     if (dev.gatt.connected) dev.gatt.disconnect(); else removeDevice(d);
   }
+}
+/* (Re)open the Kinetik service on a connected or known device. Handlers are
+ * assigned, not added, so a reconnect after a firmware update doesn't double them. */
+async function setup(d) {
+  const srv = d.dev.gatt.connected ? d.dev.gatt : await d.dev.gatt.connect();
+  const svc = await srv.getPrimaryService(SVC);
+  [d.chStream, d.chStatus, d.chSet, d.chCmd] = await Promise.all([CH_STREAM, CH_STATUS, CH_SET, CH_CMD].map(u => svc.getCharacteristic(u)));
+  d.settings = decodeSettings(await d.chSet.readValue());
+  clearRings(d); showCharts(d); showEstimate(d, d.settings);
+  onStatus(d, await d.chStatus.readValue());
+  d.chStatus.oncharacteristicvaluechanged = e => onStatus(d, e.target.value);
+  await d.chStatus.startNotifications();
+  d.chStream.oncharacteristicvaluechanged = e => onStream(d, e);
+  await d.chStream.startNotifications();
+  layout();
 }
 
 async function refresh(d) {
@@ -422,6 +472,93 @@ $("save").onclick = () => {
   a.download = `kinetik-${new Date().toISOString().replace(/[:.]/g, "-")}.csv`; a.click();
 };
 ["s-rate", "s-tx", "s-conn", "s-batch", "s-acc", "s-gyro", "s-mag", "s-afs", "s-gfs"].forEach(id => $(id).addEventListener("input", updateForm));
+
+/* ---------- firmware update over Bluetooth (ota.js) ---------- */
+const OTA = KinetikOTA;
+const fw = { image: null, name: "", busy: false };
+function fwLog(t) { const el = $("fw-log"); el.textContent += (el.textContent ? "\n" : "") + t; el.scrollTop = el.scrollHeight; }
+function fwMsg(t) { $("fw-msg").textContent = t; }
+function fwLayout() {
+  const sel = $("fw-target"), prev = sel.value;
+  sel.innerHTML = devices.map((d, i) => `<option value="${i}">${d.name}</option>`).join("") || `<option value="">no board connected</option>`;
+  if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+  $("fw-install").disabled = fw.busy || !devices.length || !fw.image;
+  $("fw-reset").disabled = fw.busy || !devices.length;
+}
+async function fwKeys() {
+  let list = [];
+  try { list = await OTA.keys.list(); } catch (e) { $("fw-keys").textContent = "This browser can't store keys (" + e.message + ")"; return; }
+  $("fw-keys").innerHTML = list.length ? "" : `<div style="color:var(--muted)">none yet</div>`;
+  for (const k of list) {
+    const row = document.createElement("div");
+    row.innerHTML = `<span>${k.board || "board"} · key ${k.id.toString(16)}</span><button title="Forget this key">forget</button>`;
+    row.querySelector("button").onclick = async () => { if (confirm(`Forget the update key for ${k.board || k.id.toString(16)}? You will need the key file again to update that board.`)) { await OTA.keys.remove(k.id); fwKeys(); } };
+    $("fw-keys").appendChild(row);
+  }
+}
+function fwSetImage(img, name) {
+  OTA.checkImage(img);
+  fw.image = img; fw.name = name;
+  $("fw-file-s").textContent = `${name}: ${(img.length / 1024).toFixed(1)} KB, CRC ${OTA.crc32(img).toString(16).padStart(8, "0")}`;
+  fwLayout();
+}
+$("fw-file").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $("fw-release").value = "";
+  try {
+    const buf = new Uint8Array(await f.arrayBuffer());
+    fwSetImage(OTA.elfToBin(buf) || buf, f.name);
+  } catch (err) { fw.image = null; $("fw-file-s").textContent = f.name + ": " + err.message; fwLayout(); }
+  e.target.value = "";
+};
+$("fw-release").onchange = async e => {
+  const r = fw.releases && fw.releases[+e.target.value]; if (!r) return;
+  try {
+    const res = await fetch("firmware/" + r.file); if (!res.ok) throw new Error("download failed (" + res.status + ")");
+    const img = new Uint8Array(await res.arrayBuffer());
+    if (r.crc && OTA.crc32(img) !== parseInt(r.crc, 16)) throw new Error("download corrupted (CRC mismatch)");
+    fwSetImage(img, "release " + r.version);
+  } catch (err) { fw.image = null; $("fw-file-s").textContent = err.message; fwLayout(); }
+};
+$("fw-keyfile").onchange = async e => {
+  for (const f of e.target.files) {
+    try { for (const k of OTA.parseKeyFile(await f.text())) { await OTA.keys.add(k.id, k.raw, k.board); fwLog(`stored key ${k.id.toString(16)}${k.board ? " for " + k.board : ""}`); } }
+    catch (err) { fwLog(f.name + ": " + err.message); }
+  }
+  e.target.value = ""; fwKeys();
+};
+async function fwRun(fn) {
+  const d = devices[+$("fw-target").value]; if (!d) return;
+  fw.busy = true; fwLayout(); d.updating = true; $("fw-log").textContent = "";
+  d.el.root.querySelector(".name").textContent = d.name + " (updating)";
+  try { await d.chStream.stopNotifications(); } catch (e) {}
+  try { await fn(d); }
+  catch (e) { fwMsg("Failed: " + (e.message || e)); fwLog("error: " + (e.line || e.message || e)); }
+  finally {
+    d.updating = false; fw.busy = false;
+    d.el.root.querySelector(".name").textContent = d.name;
+    try { await setup(d); }
+    catch (e) { fwLog("could not reopen the Kinetik service: " + (e.message || e)); if (d.dev.gatt.connected) d.dev.gatt.disconnect(); else removeDevice(d); }
+    fwLayout();
+  }
+}
+$("fw-install").onclick = () => fwRun(async d => {
+  const image = fw.image, keyFor = id => OTA.keys.get(id);
+  const go = baseFor => OTA.install({ device: d.dev, image, keyFor, baseFor,
+    onProgress: (x, t) => { $("fw-prog").value = x; fwMsg(t); }, log: fwLog });
+  let r;
+  try { r = await go(crc => OTA.images.get(crc)); }
+  catch (e) { if (!e.retryFull) throw e; fwLog("delta base did not match; sending the whole image"); r = await go(async () => null); }
+  try { await OTA.images.put(image); } catch (e) {}
+  fwMsg(r.already ? "This board already runs that image." :
+        `Installed ${fw.name} in ${(r.ms / 1000).toFixed(1)} s` + (r.delta ? ` (delta, ${Math.round(r.bytesSent / 1024)} KB sent)` : ""));
+});
+$("fw-reset").onclick = () => fwRun(async d => { fwMsg("Restarting …"); await OTA.reset(d.dev, id => OTA.keys.get(id)); await new Promise(r => setTimeout(r, 3000)); fwMsg("Restarted"); });
+fetch("firmware/releases.json").then(r => r.ok ? r.json() : []).then(list => {
+  fw.releases = list;
+  list.forEach((r, i) => $("fw-release").insertAdjacentHTML("beforeend", `<option value="${i}">${r.version}${r.notes ? " · " + r.notes : ""}</option>`));
+}).catch(() => {});
+fwKeys();
 
 if (!navigator.bluetooth) { $("unsupported").style.display = "block"; $("connect").disabled = true; }
 layout();
