@@ -441,7 +441,7 @@ setInterval(() => {
 async function addDevice() {
   let dev;
   try {
-    dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "Kinetik" }, { services: [KinetikOTA.LINK_SVC] }], optionalServices: [SVC, 0x180f, KinetikOTA.LINK_SVC] });
+    dev = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: "Kinetik" }, { services: [KinetikOTA.LINK_SVC] }], optionalServices: [SVC, 0x180f, 0x1800, KinetikOTA.LINK_SVC] });
   } catch (e) { return; }                      /* chooser closed */
   if (devices.some(x => x.dev.id === dev.id)) { $("state").textContent = dev.name + " is already connected"; return; }
   const d = { dev, name: dev.name, color: DEV_COLORS[devices.length % DEV_COLORS.length], R: { acc: ring(), gyr: ring(), mag: ring() },
@@ -461,6 +461,7 @@ async function addDevice() {
  * assigned, not added, so a reconnect after a firmware update doesn't double them. */
 async function setup(d) {
   const srv = d.dev.gatt.connected ? d.dev.gatt : await d.dev.gatt.connect();
+  await readName(d, srv);
   const svc = await srv.getPrimaryService(SVC);
   [d.chStream, d.chStatus, d.chSet, d.chCmd] = await Promise.all([CH_STREAM, CH_STATUS, CH_SET, CH_CMD].map(u => svc.getCharacteristic(u)));
   d.settings = decodeSettings(await d.chSet.readValue());
@@ -471,6 +472,22 @@ async function setup(d) {
   d.chStream.oncharacteristicvaluechanged = e => onStream(d, e);
   await d.chStream.startNotifications();
   layout();
+}
+
+/* The name the board gives itself (GAP Device Name, 0x2A00). The browser keeps
+ * the name it first saw for a device, so a board renamed by new firmware would
+ * otherwise keep its old label. */
+async function readName(d, srv) {
+  try {
+    const ch = await (await srv.getPrimaryService(0x1800)).getCharacteristic(0x2a00);
+    const name = new TextDecoder().decode(await ch.readValue()).replace(/\0.*$/s, "").trim();
+    if (name && name !== d.name) {
+      d.name = name;
+      const n = d.el && d.el.root.querySelector(".name");
+      if (n) n.textContent = d.updating ? name + " · updating firmware …" : name;
+      if (fw.d === d) $("fw-name").textContent = name;
+    }
+  } catch (e) { /* older firmware or a browser that hides GAP: keep the picker's name */ }
 }
 
 async function refresh(d) {
