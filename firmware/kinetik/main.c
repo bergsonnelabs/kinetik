@@ -1,5 +1,5 @@
 /**
- * Kinetik v0: a Core.ST.W5 + Power.L.1T + Sense.I.9 (rev c) motion sensor over
+ * Kinetik v0: a Core.ST.W5 + Power.L1.T + Sense.I.9 (rev c) motion sensor over
  * Bluetooth LE, with its settings changeable from the host.
  *
  * The packet formats below are the contract with the hosts (web page, Python

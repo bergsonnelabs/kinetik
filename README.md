@@ -1,7 +1,7 @@
 # Kinetik
 
 A small wireless motion sensor: Core.ST.W5 (STM32WBA55, Bluetooth LE) +
-Power.L.1T (charger, tiny LiPo) + Sense.I.9 (ICM-20948 accel/gyro + AK09916
+Power.L1.T (charger, tiny LiPo) + Sense.I.9 (ICM-20948 accel/gyro + AK09916
 magnetometer), built from [tiles](https://github.com/bergsonnelabs/tiles).
 
 ## Use it from a browser
