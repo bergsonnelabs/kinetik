@@ -8,6 +8,7 @@
   :root {
     --bg: #f6f6f4; --panel: #ffffff; --ink: #1c1c1a; --muted: #6b6b66; --line: #e2e2dc;
     --x: #d1495b; --y: #2e86ab; --z: #3b8f3b; --accent: #1c1c1a; --warn: #b5651d;
+    --brand: #FBB03B; --on-brand: #1c1c1a;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #151514; --panel: #1f1f1d; --ink: #ecece8; --muted: #9a9a94; --line: #33332f;
@@ -17,14 +18,19 @@
   body { margin: 0; font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
          background: var(--bg); color: var(--ink); }
   html, body { height: 100%; }
-  main { max-width: 1600px; margin: 0 auto; padding: 16px; height: 100vh; display: flex; flex-direction: column; }
+  main { margin: 0; padding: 16px; height: 100vh; display: flex; flex-direction: column; }
   @media (max-height: 640px), (max-width: 760px) { main { height: auto; } .charts { flex: none; } .chart { height: 140px; flex: none; } }
   header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-  h1 { font-size: 20px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+  h1 { font-size: 20px; margin: 0; font-weight: 650; letter-spacing: -0.01em; display: flex; align-items: baseline; gap: 8px; }
+  h1 .logo-link { display: flex; align-self: baseline; color: inherit; }
+  h1 .logo { width: .72em; height: .72em; flex: none; }
+  .factsheet { color: var(--muted); font-size: 14px; text-decoration: none; border-bottom: 1px solid var(--line); }
+  .factsheet:hover { color: var(--ink); border-color: var(--brand); }
   #state { color: var(--muted); font-size: 14px; }
   button { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
            background: var(--panel); color: var(--ink); cursor: pointer; }
-  button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+  button.primary { background: var(--brand); color: var(--on-brand); border-color: var(--brand); }
+  input[type=checkbox] { accent-color: var(--brand); }
   button:disabled { opacity: .45; cursor: default; }
   .grow { flex: 1; }
   #devices { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; gap: 16px; margin-bottom: 12px; }
@@ -51,13 +57,33 @@
   .chart canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
   .legend span { margin-left: 10px; }
   .legend i { display: inline-block; width: 10px; height: 3px; vertical-align: middle; margin-right: 4px; }
-  .settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 20px; }
-  .settings label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 2px; }
-  .settings .row { display: flex; align-items: center; gap: 8px; }
-  .settings input[type=range] { flex: 1; }
-  .settings output { min-width: 72px; text-align: right; font-variant-numeric: tabular-nums; }
+  .settings { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 24px; }
+  .settings .slider { flex: 1 1 200px; }
+  .settings label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 2px; white-space: nowrap; }
+  .settings .row { display: flex; align-items: center; gap: 6px; height: 28px; }
+  .settings input[type=range] { flex: 1; min-width: 80px; margin: 0; }
+  /* stepped sliders: a detent mark at every stop; --n (stop count - 1) is set from script */
+  input[type=range] { --t: 14px; -webkit-appearance: none; appearance: none; height: 18px; background-color: transparent; cursor: pointer;
+    background-image:
+      repeating-linear-gradient(to right, var(--muted) 0 2px, transparent 2px calc((100% - 2px) / var(--n, 1))),
+      linear-gradient(var(--line), var(--line));
+    background-repeat: no-repeat;
+    background-size: calc(100% - var(--t) + 2px) 10px, calc(100% - var(--t)) 4px;
+    background-position: calc(var(--t) / 2 - 1px) center, calc(var(--t) / 2) center; }
+  input[type=range]::-webkit-slider-runnable-track { height: 18px; background: transparent; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: var(--t); height: var(--t); margin-top: 2px; border-radius: 50%;
+    background: var(--brand); border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--brand); }
+  input[type=range]::-moz-range-track { height: 18px; background: transparent; }
+  input[type=range]::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--brand); border: 2px solid var(--panel); box-shadow: 0 0 0 1px var(--brand); }
+  input[type=range]:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+  .settings output { font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #o-rate { min-width: 62px; } #o-tx { min-width: 44px; } #o-conn { min-width: 40px; } #o-batch { min-width: 90px; } #o-lat { min-width: 64px; }
+  .settings label .sub { margin-left: 6px; opacity: .8; }
+  .settings-head .manual { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; }
+  .hidden { display: none !important; }
+  .settings select { height: 28px; font-size: 14px; padding: 0 4px; }
   select { font: inherit; padding: 4px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
-  .checks label { display: inline-flex; gap: 4px; margin-right: 14px; color: var(--ink); font-size: 14px; }
+  .checks .row label { display: inline-flex; align-items: center; gap: 3px; margin: 0 4px 0 0; color: var(--ink); font-size: 14px; }
   h2 { font-size: 15px; margin: 4px 0 10px; font-weight: 600; }
   .note { color: var(--muted); font-size: 12px; margin-top: 8px; }
   [hidden] { display: none !important; }
@@ -110,8 +136,9 @@
 <body>
 <main>
   <header>
-    <h1>Kinetik</h1>
-    <span id="state">Not connected</span>
+    <h1><a class="logo-link" href="https://bergsonne.io" title="Bergsonne Labs"><svg class="logo" viewBox="115 115 790 790" aria-hidden="true"><g fill="currentColor"><rect x="115" y="115" width="190" height="190"/><rect x="115" y="415" width="190" height="190"/><rect x="115" y="715" width="190" height="190"/><rect x="415" y="715" width="190" height="190"/><rect x="715" y="715" width="190" height="190"/></g><rect x="415" y="415" width="190" height="190" fill="var(--brand)"/></svg></a><span>Kinetik</span></h1>
+    <a class="factsheet" href="Kinetik-one-pager.pdf" target="_blank" rel="noopener">fact sheet</a>
+    <span id="state"></span>
     <span class="grow"></span>
     <button id="connect" class="primary">Add device</button>
   </header>
@@ -124,37 +151,39 @@
     <div class="settings-head">
       <h2>Settings</h2>
       <label class="target">for <select id="s-target"></select></label>
+      <span class="target" id="sync"></span>
+      <label class="target manual" title="Set connection interval and samples per packet by hand"><input type="checkbox" id="s-manual"> manual timing</label>
     </div>
     <div class="settings">
-      <div>
+      <div class="checks">
+        <label>Sensors</label>
+        <div class="row">
+          <label><input type="checkbox" id="s-acc"> accel</label>
+          <label><input type="checkbox" id="s-gyro"> gyro</label>
+          <label><input type="checkbox" id="s-mag"> mag</label>
+        </div>
+      </div>
+      <div><label>Accel range</label><select id="s-afs"><option value="0">±2 g</option><option value="1">±4 g</option><option value="2">±8 g</option><option value="3">±16 g</option></select></div>
+      <div><label>Gyro range</label><select id="s-gfs"><option value="0">±250 °/s</option><option value="1">±500 °/s</option><option value="2">±1000 °/s</option><option value="3">±2000 °/s</option></select></div>
+      <div class="slider">
         <label>Sample rate</label>
         <div class="row"><input type="range" id="s-rate" min="0" max="8" step="1"><output id="o-rate"></output></div>
       </div>
-      <div>
-        <label>Radio power</label>
-        <div class="row"><input type="range" id="s-tx" min="0" max="2" step="1"><output id="o-tx"></output></div>
+      <div class="slider" id="w-lat" title="Worst-case delay from a sample being taken to it reaching the computer. Longer lets the board batch more and sleep longer.">
+        <label>Max latency<span class="sub" id="lat-sub"></span></label>
+        <div class="row"><input type="range" id="s-lat" min="0" max="6" step="1"><output id="o-lat"></output></div>
       </div>
-      <div>
+      <div class="slider hidden" id="w-conn">
         <label>Connection interval</label>
         <div class="row"><input type="range" id="s-conn" min="0" max="5" step="1"><output id="o-conn"></output></div>
       </div>
-      <div>
+      <div class="slider hidden" id="w-batch">
         <label>Samples per packet</label>
         <div class="row"><input type="range" id="s-batch" min="1" max="19" step="1"><output id="o-batch"></output></div>
       </div>
-      <div class="checks">
-        <label style="display:block;color:var(--muted);font-size:13px">Sensors</label>
-        <label><input type="checkbox" id="s-acc"> accel</label>
-        <label><input type="checkbox" id="s-gyro"> gyro</label>
-        <label><input type="checkbox" id="s-mag"> mag</label>
-      </div>
-      <div class="row" style="gap:16px">
-        <div><label>Accel range</label><select id="s-afs"><option value="0">±2 g</option><option value="1">±4 g</option><option value="2">±8 g</option><option value="3">±16 g</option></select></div>
-        <div><label>Gyro range</label><select id="s-gfs"><option value="0">±250 °/s</option><option value="1">±500 °/s</option><option value="2">±1000 °/s</option><option value="3">±2000 °/s</option></select></div>
-      </div>
+      <div><label>Radio power</label><select id="s-tx"><option value="0">−20 dBm</option><option value="1">0 dBm</option><option value="2">+10 dBm</option></select></div>
     </div>
     <div class="actions">
-      <button id="apply" disabled>Apply</button>
       <button id="defaults" disabled>Defaults</button>
       <span class="grow"></span>
       <button id="record" disabled>Record</button>
@@ -220,6 +249,29 @@ const SVC = U(0x4b10), CH_STREAM = U(0x4b11), CH_STATUS = U(0x4b12), CH_SET = U(
 const RATES = [5, 10, 25, 50, 100, 150, 200, 375, 562];
 const TX = [-20, 0, 10];
 const CONN = [15, 30, 50, 100, 200, 500];
+const LAT = [20, 30, 50, 100, 200, 500, 1000];   /* max latency stops, ms */
+let latPicked = false;   /* false: show the board's own timing until the latency slider is moved */
+const MAX_PPE = 4;                               /* packets per connection event a host reliably takes */
+/* Max latency: the first sample of a packet waits for the packet to fill, then up to one connection interval. */
+function latencyOf(rate, batch, conn) { return (batch - 1) * 1000 / rate + conn; }
+/* The cheapest interval and batch (by the battery model) that meet the target latency. */
+function pickTiming(f, target, maxBatch) {
+  const rate = effRate(f); let best = null;
+  for (let ci = 0; ci < CONN.length; ci++) for (let b = 1; b <= maxBatch; b++) {
+    const lat = latencyOf(rate, b, CONN[ci]);
+    if (lat > target || rate / b * CONN[ci] / 1000 > MAX_PPE) continue;
+    const mA = estimate({ ...f, batch: b, conn: CONN[ci] }).total;
+    if (!best || mA < best.mA - 1e-9 || (Math.abs(mA - best.mA) < 1e-9 && lat < best.lat)) best = { ci, b, lat, mA };
+  }
+  if (!best) {   /* target too tight: take the lowest latency that keeps packets per event in bounds */
+    for (let ci = 0; ci < CONN.length; ci++) for (let b = 1; b <= maxBatch; b++) {
+      const lat = latencyOf(rate, b, CONN[ci]);
+      if (rate / b * CONN[ci] / 1000 > MAX_PPE) continue;
+      if (!best || lat < best.lat) best = { ci, b, lat };
+    }
+  }
+  return best || { ci: 0, b: 1, lat: latencyOf(rate, 1, CONN[0]) };
+}
 const DEV_COLORS = ["#2e86ab", "#d1495b", "#3b8f3b", "#b5651d"];
 const DEFAULTS = { fields: 1, rate: 100, afs: 0, gfs: 2, tx: 1, batch: 5, conn: 30, adv: 300 };
 const WINDOW_S = 5;
@@ -339,8 +391,8 @@ function layout() {
   sel.innerHTML = devices.map((d, i) => `<option value="${i}">${d.name}</option>`).join("") +
                   (devices.length > 1 ? `<option value="all">all devices</option>` : "");
   if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
-  ["apply", "defaults", "record"].forEach(id => $(id).disabled = devices.length === 0);
-  $("state").textContent = devices.length ? devices.map(d => d.name).join(" · ") : "Not connected";
+  ["defaults", "record"].forEach(id => $(id).disabled = devices.length === 0);
+  $("state").textContent = devices.length ? devices.map(d => d.name).join(" · ") : "";
   loadForm();
   fwLayout();
 }
@@ -365,10 +417,13 @@ function readForm() {
 function fillForm(s) {
   $("s-rate").value = nearest(RATES, s.rate); $("s-tx").value = s.tx; $("s-conn").value = nearest(CONN, s.conn);
   $("s-acc").checked = !!(s.fields & 1); $("s-gyro").checked = !!(s.fields & 2); $("s-mag").checked = !!(s.fields & 4);
-  $("s-afs").value = s.afs; $("s-gfs").value = s.gfs; $("s-batch").value = s.batch;
+  $("s-afs").value = s.afs; $("s-gfs").value = s.gfs; $("s-batch").max = 38; $("s-batch").value = s.batch;
+  { const lat = latencyOf(effRate(s), s.batch, s.conn); let i = LAT.findIndex(x => x >= lat - 0.5); $("s-lat").value = i < 0 ? LAT.length - 1 : i; }
+  latPicked = false;
   updateForm();
 }
 function loadForm() { const t = targets()[0]; fillForm(t && t.settings ? t.settings : DEFAULTS); }
+function setTicks() { document.querySelectorAll(".settings input[type=range]").forEach(r => r.style.setProperty("--n", Math.max(1, (+r.max - +r.min) / (+r.step || 1)))); }
 function updateForm(ev) {
   if (!$("s-acc").checked && !$("s-gyro").checked && !$("s-mag").checked) {
     (ev && ev.target && ev.target.type === "checkbox" ? ev.target : $("s-acc")).checked = true;
@@ -378,10 +433,24 @@ function updateForm(ev) {
   const maxBatch = Math.floor((244 - 12) / recLen);
   $("s-batch").max = maxBatch;
   if (+$("s-batch").value > maxBatch) $("s-batch").value = maxBatch;
+  const manual = $("s-manual").checked;
+  if (ev && ev.target && ev.target.id === "s-lat") latPicked = true;
+  $("w-lat").classList.toggle("hidden", manual); $("w-conn").classList.toggle("hidden", !manual); $("w-batch").classList.toggle("hidden", !manual);
+  if (!manual && latPicked) {
+    const pick = pickTiming(f, LAT[+$("s-lat").value], maxBatch);
+    $("s-conn").value = pick.ci; $("s-batch").value = pick.b;
+    f.conn = CONN[pick.ci]; f.batch = pick.b;
+    $("o-lat").textContent = "≤ " + LAT[+$("s-lat").value] + " ms";
+    $("lat-sub").textContent = "· " + f.conn + " ms interval, " + f.batch + " per packet";
+  } else if (!manual) {
+    f.batch = +$("s-batch").value;
+    $("o-lat").textContent = "≈ " + Math.round(latencyOf(effRate(f), f.batch, f.conn)) + " ms";
+    $("lat-sub").textContent = "· " + f.conn + " ms interval, " + f.batch + " per packet";
+  }
   $("o-rate").textContent = effRate(f).toFixed(1) + " Hz";
-  $("o-tx").textContent = (TX[f.tx] > 0 ? "+" : "") + TX[f.tx] + " dBm";
   $("o-conn").textContent = f.conn + " ms";
   $("o-batch").textContent = $("s-batch").value + " · " + (effRate(f) / +$("s-batch").value).toFixed(1) + " pkt/s";
+  setTicks();
   /* preview: the estimate follows the sliders on the boards they would apply to */
   const g = readForm();
   targets().forEach(d => showEstimate(d, g));
@@ -495,14 +564,44 @@ async function refresh(d) {
   d.settings = decodeSettings(await d.chSet.readValue());
   clearRings(d); showCharts(d); showEstimate(d, d.settings);
 }
-async function applyTo(list, s) { await Promise.all(list.map(async d => { await d.chSet.writeValueWithResponse(encodeSettings(s)); await refresh(d); })); loadForm(); }
+async function applyTo(list, s) { await Promise.all(list.map(async d => { await d.chSet.writeValueWithResponse(encodeSettings(s)); await refresh(d); })); }
 
 $("connect").onclick = addDevice;
-$("s-target").onchange = loadForm;
-$("apply").onclick = () => applyTo(targets(), readForm()).catch(e => $("state").textContent = e.message);
-$("defaults").onclick = async () => {
-  await Promise.all(targets().map(async d => { await d.chCmd.writeValueWithResponse(new Uint8Array([2])); await refresh(d); }));
-  loadForm();
+$("s-target").onchange = () => { flushSend(); loadForm(); };   /* a waiting change goes to the boards it was made for */
+/* Live settings: every change goes to the board(s) once the control is released (change event),
+ * debounced so a burst of clicks becomes one write, and queued so writes never overlap. */
+let sendTimer = null, sendChain = Promise.resolve(), sendSeq = 0, sendList = null;
+function queueSend() {
+  clearTimeout(sendTimer);
+  if (!targets().length) return;
+  sendList = targets();   /* the boards this change is for, fixed now in case the picker changes */
+  $("sync").textContent = "sending…";
+  sendTimer = setTimeout(flushSend, 400);
+}
+function flushSend() {
+  clearTimeout(sendTimer); sendTimer = null;
+  if (!sendList) return;
+  const list = sendList, s = readForm(), seq = ++sendSeq; sendList = null;
+  sendChain = sendChain.then(() => applyTo(list, s)).then(() => {
+    if (seq !== sendSeq || sendList) return;   /* a newer change came in: leave the form as the user has it */
+    /* show what the board took, but keep a latency target the user picked */
+    const keep = latPicked, lat = $("s-lat").value;
+    loadForm();
+    if (keep) { latPicked = true; $("s-lat").value = lat; updateForm(); }
+    $("sync").textContent = "sent";
+  }, e => { $("sync").textContent = ""; $("state").textContent = e.message; });
+}
+["s-rate", "s-tx", "s-conn", "s-batch", "s-lat", "s-acc", "s-gyro", "s-mag", "s-afs", "s-gfs"].forEach(id => {
+  $(id).addEventListener("change", queueSend);
+  $(id).addEventListener("input", () => { sendSeq++; });   /* a drag in progress counts as a newer change */
+});
+$("s-lat").addEventListener("pointerup", queueSend);   /* a click on the stop it already sits on fires no change event */
+$("defaults").onclick = () => {
+  clearTimeout(sendTimer); sendTimer = null; sendList = null; sendSeq++;   /* Defaults wins over a waiting change */
+  const list = targets(), seq = sendSeq;
+  sendChain = sendChain.then(() => Promise.all(list.map(async d => { await d.chCmd.writeValueWithResponse(new Uint8Array([2])); await refresh(d); })))
+    .then(() => { if (seq === sendSeq && !sendList) { latPicked = false; loadForm(); $("sync").textContent = ""; } },
+          e => { $("sync").textContent = ""; $("state").textContent = e.message; });
 };
 $("record").onclick = () => {
   recording = !recording;
@@ -520,7 +619,9 @@ $("save").onclick = () => {
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
   a.download = `kinetik-${new Date().toISOString().replace(/[:.]/g, "-")}.csv`; a.click();
 };
-["s-rate", "s-tx", "s-conn", "s-batch", "s-acc", "s-gyro", "s-mag", "s-afs", "s-gfs"].forEach(id => $(id).addEventListener("input", updateForm));
+["s-rate", "s-tx", "s-conn", "s-batch", "s-lat", "s-manual", "s-acc", "s-gyro", "s-mag", "s-afs", "s-gfs"].forEach(id => $(id).addEventListener("input", updateForm));
+$("s-lat").addEventListener("pointerdown", () => { latPicked = true; updateForm(); });   /* lets you pick the stop the handle already sits on */
+setTicks();
 
 /* ---------- firmware update over Bluetooth (ota.js) ----------
  * A dialog per board: what it runs now, whether this browser holds its update
