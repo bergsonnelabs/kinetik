@@ -129,6 +129,13 @@
   label.link { color: var(--ink); text-decoration: underline; font-size: 13px; cursor: pointer; }
   .fw-foot { display: flex; gap: 8px; align-items: center; padding: 12px 16px 14px; }
   .dev-head .fwb { padding: 4px 10px; font-size: 13px; }
+  /* browser check popup */
+  dialog.nobt { width: min(440px, calc(100vw - 24px)); }
+  .nobt .fw-body { gap: 12px; font-size: 14px; line-height: 1.5; }
+  .nobt .fw-body p { margin: 0; }
+  .nobt ul { margin: 0; padding-left: 18px; }
+  .nobt .acts { display: flex; gap: 8px; justify-content: flex-end; padding: 4px 16px 16px; }
+  .nobt .badge { width: 10px; height: 10px; background: var(--brand); }
   #unsupported { display: none; background: var(--panel); border: 1px solid var(--warn); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 </style>
@@ -144,6 +151,22 @@
   </header>
 
   <div id="unsupported">This browser has no Web Bluetooth. Use Chrome or Edge on a laptop or an Android phone. On an iPhone, use the Bluefy browser.</div>
+
+  <dialog class="fw nobt" id="nobt" aria-labelledby="nobt-title">
+    <div class="fw-head"><span class="badge"></span><h2 id="nobt-title">This browser can't reach Kinetik</h2><span class="grow"></span><button class="x" id="nobt-x" title="Close">✕</button></div>
+    <div class="fw-body">
+      <p id="nobt-why">This page talks to the sensors over <b>Web Bluetooth</b>, and this browser doesn't support it.</p>
+      <div>
+        <div class="k">Open it in</div>
+        <ul>
+          <li>Chrome or Edge on a Mac, Windows or Linux laptop</li>
+          <li>Chrome on Android</li>
+          <li>The Bluefy browser on iPhone or iPad (Safari can't do Web Bluetooth)</li>
+        </ul>
+      </div>
+    </div>
+    <div class="acts"><button id="nobt-copy">Copy link</button><button class="primary" id="nobt-ok" autofocus>Look around anyway</button></div>
+  </dialog>
 
   <section id="devices"></section>
 
@@ -822,7 +845,38 @@ $("fw-reset").onclick = async () => {
   finally { await fwBusy(d, false); await fwReopen(d); if (devices.includes(d)) fwCheckBoard(); }
 };
 
-if (!navigator.bluetooth) { $("unsupported").style.display = "block"; $("connect").disabled = true; }
+/* ---------- browser check ----------
+ * Web Bluetooth needs a supporting browser (Chromium on desktop/Android,
+ * Bluefy on iOS) and a secure context (https or localhost). If either is
+ * missing, explain it in a popup on load, then leave the banner and disable
+ * "Add device". A switched-off adapter only gets a softer note. */
+async function checkBrowser() {
+  const ua = navigator.userAgent;
+  const iOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const name = iOS ? "iOS" : /Firefox\//.test(ua) ? "Firefox" : (/Safari\//.test(ua) && !/Chrom(e|ium)\//.test(ua)) ? "Safari" : "";
+  let why = null;
+  if (!window.isSecureContext) why = "Web Bluetooth only works on a secure (https) page. Open the page at its https:// address.";
+  else if (!navigator.bluetooth) why = (name ? name + " doesn't" : "This browser doesn't") + " support <b>Web Bluetooth</b>, which this page needs to talk to the sensors."
+    + (navigator.brave ? " In Brave, it may be turned off: enable it at brave://flags/#brave-web-bluetooth-api, or use Chrome." : "");
+  if (!why) {
+    try {
+      if (navigator.bluetooth.getAvailability && !(await navigator.bluetooth.getAvailability()))
+        $("unsupported").textContent = "Bluetooth looks switched off or missing on this computer. Turn it on, then add a device.",
+        $("unsupported").style.display = "block";
+    } catch {}
+    return;
+  }
+  $("unsupported").style.display = "block"; $("connect").disabled = true;
+  $("nobt-why").innerHTML = why;
+  const close = () => $("nobt").close();
+  $("nobt-x").onclick = close; $("nobt-ok").onclick = close;
+  $("nobt-copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(location.href); $("nobt-copy").textContent = "Copied"; }
+    catch { $("nobt-copy").textContent = location.href; }
+  };
+  $("nobt").showModal();
+}
+checkBrowser();
 layout();
 requestAnimationFrame(frame);
 </script>
